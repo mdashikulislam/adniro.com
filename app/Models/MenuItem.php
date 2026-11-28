@@ -886,10 +886,33 @@ class MenuItem extends BaseModel
 		
 		// Handle regular Laravel routes
 		try {
-			return route($routeName, $this->route_parameters ?? []);
+			return route($routeName, $this->routeParametersWithCountry($routeName));
 		} catch (\Throwable $e) {
 			return $defaultUrl;
 		}
+	}
+
+	/**
+	 * adniro: a route that needs the country in its URL ({countryCode}/sitemap...) gets the visitor's
+	 * country when the menu item doesn't set one; without it the link fell back to "#".
+	 *
+	 * @param string $routeName
+	 * @return array
+	 */
+	protected function routeParametersWithCountry(string $routeName): array
+	{
+		$parameters = (array)($this->route_parameters ?? []);
+		$route = app('router')->getRoutes()->getByName($routeName);
+		$countryCode = strtolower((string)config('country.code'));
+
+		$needsCountry = $route
+			&& in_array('countryCode', $route->parameterNames(), true)
+			&& !in_array('countryCode', $route->getOptionalParameterNames() ? array_keys($route->getOptionalParameterNames()) : [], true);
+		if (!$needsCountry || !empty($parameters['countryCode']) || $countryCode === '') {
+			return $parameters;
+		}
+
+		return array_merge($parameters, ['countryCode' => $countryCode]);
 	}
 	
 	/**

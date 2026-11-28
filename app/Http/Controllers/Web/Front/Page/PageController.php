@@ -20,6 +20,7 @@ use App\Http\Controllers\Web\Front\FrontController;
 use App\Services\PageService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use App\Helpers\Common\PageText;
 use Larapen\LaravelMetaTags\Facades\MetaTag;
 use Throwable;
 
@@ -71,7 +72,17 @@ class PageController extends FrontController
 			$title = data_get($page, 'title') . ' - ' . config('app.name');
 		}
 		if (empty($description)) {
-			$description = str(normalizeWhitespace(strip_tags(data_get($page, 'content'))))->limit(200);
+			// adniro: the page's own SEO description (Admin > Pages) first; else one made from its text, with
+			// words kept apart, the page name not repeated, and no sentence cut in the middle
+			$pageNames = [data_get($page, 'name'), data_get($page, 'title')];
+			$ownDescription = str_replace(
+				['{app.name}', '{country.name}'],
+				[config('settings.app.name') ?: config('app.name'), config('country.name')],
+				trim((string)data_get($page, 'seo_description'))
+			);
+			$description = ($ownDescription !== '')
+				? PageText::excerpt($ownDescription)
+				: PageText::excerpt(PageText::withoutLeadingTitle(data_get($page, 'content'), $pageNames));
 		}
 		
 		$title = removeUnmatchedPatterns($title);

@@ -81,7 +81,8 @@
 			<div class="{{ $otherPages->count() > 1 ? 'col-lg-9' : 'col-12' }}">
 				<article class="cms-card">
 					<div class="cms-content from-wysiwyg">
-						{!! data_get($page, 'content') !!}
+						{{-- adniro: without a first heading that repeats the page name shown above --}}
+						{!! \App\Helpers\Common\PageText::withoutLeadingTitle(data_get($page, 'content'), [data_get($page, 'name'), data_get($page, 'title')]) !!}
 					</div>
 				</article>
 				

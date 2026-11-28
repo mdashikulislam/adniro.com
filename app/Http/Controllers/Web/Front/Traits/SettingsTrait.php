@@ -22,6 +22,7 @@ use App\Http\Controllers\Web\Front\Post\Show\ShowController;
 use App\Models\Advertising;
 use App\Models\PaymentMethod;
 use ChrisKonnertz\OpenGraph\OpenGraph;
+use App\Helpers\Common\SafeOpenGraph;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Larapen\LaravelMetaTags\Facades\MetaTag;
@@ -68,7 +69,7 @@ trait SettingsTrait
 			MetaTag::set('keywords', $keywords);
 			
 			// Open Graph
-			$this->og = new OpenGraph();
+			$this->og = new SafeOpenGraph(); // adniro: values escaped (a quote broke the tag)
 			$locale = config('app.locale', 'en_US');
 			try {
 				$this->og->siteName(config('settings.app.name', 'Site Name'))
