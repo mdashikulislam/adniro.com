@@ -55,7 +55,7 @@ class AdsReadinessTest extends TestCase
 	public function test_ads_txt_serves_the_admin_lines_as_plain_text(): void
 	{
 		// Arrange
-		$lines = "google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0\r\nadsterra.com, 12345, DIRECT";
+		$lines = "google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0\r\nexample-ads.com, 12345, DIRECT";
 		config(['settings.seo.ads_txt' => $lines]);
 
 		// Act
@@ -64,7 +64,7 @@ class AdsReadinessTest extends TestCase
 		// Assert: one line per entry, Unix line ends, plain text
 		$response->assertOk();
 		$this->assertStringStartsWith('text/plain', $response->headers->get('Content-Type'));
-		$this->assertSame("google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0\nadsterra.com, 12345, DIRECT\n", $response->getContent());
+		$this->assertSame("google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0\nexample-ads.com, 12345, DIRECT\n", $response->getContent());
 	}
 
 	public function test_the_admin_has_an_ads_txt_field(): void
