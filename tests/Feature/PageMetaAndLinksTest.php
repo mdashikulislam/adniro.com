@@ -103,6 +103,18 @@ class PageMetaAndLinksTest extends TestCase
 		$this->assertSame('Review the Terms & Conditions for using Adniro in United States. Understand your responsibilities when posting, buying, or selling.', $description);
 	}
 
+	public function test_the_page_header_shows_when_the_page_was_last_changed(): void
+	{
+		// Arrange
+		DB::table('pages')->where('slug', 'posting-rules')->update(['updated_at' => '2026-11-29 10:00:00']);
+
+		// Act
+		$html = $this->page();
+
+		// Assert
+		$this->assertMatchesRegularExpression('~class="cms-hero-date".*?<strong>November 29, 2026</strong>~s', $html);
+	}
+
 	public function test_the_page_name_is_not_shown_twice(): void
 	{
 		// Act

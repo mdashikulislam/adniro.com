@@ -51,6 +51,9 @@ class PageResource extends BaseResource
 		
 		$entity['breadcrumbs'] = $this->getHierarchicalName();
 		
+		// adniro: the page header shows when the page was last changed
+		$entity['updated_at'] = $this->updated_at ?? null;
+		
 		return $entity;
 	}
 }
