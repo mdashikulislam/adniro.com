@@ -30,6 +30,7 @@ use App\Models\Category;
 use App\Models\City;
 use App\Models\Page;
 use App\Models\Post;
+use App\Services\ListingIndexing\IndexingRules;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -278,8 +279,11 @@ class SitemapsController extends FrontController
 		if (!empty(array_filter($counts['city'] ?? [], $isIndexable))) {
 			Sitemap::addSitemap(dmUrl(collect($country), $basePath . 'sitemaps/cities.xml'), $listingsLastMod);
 		}
-		if (!empty(array_filter($counts['catCity'] ?? [], $isIndexable))) {
-			Sitemap::addSitemap(dmUrl(collect($country), $basePath . 'sitemaps/category/location.xml'), $listingsLastMod);
+		// adniro: each category's "category in a city" sitemap is listed here directly. They used to be
+		// behind "sitemaps/category/location.xml", itself a sitemap index: an index inside an index
+		// is not allowed by the sitemap protocol, and search engines ignored it.
+		foreach ($this->categoryLocationSitemaps($country) as $sitemap) {
+			Sitemap::addSitemap($sitemap['url'], $sitemap['lastmod']);
 		}
 		// Listings: one sitemap per listing IDs range (see ListingCounts::LISTINGS_PER_SITEMAP)
 		foreach (\App\Helpers\Services\ListingCounts::listingSitemapChunks($country['code']) as $chunk => $chunkInfo) {
@@ -596,17 +600,25 @@ class SitemapsController extends FrontController
 		$isDomainMapped = (bool)config('plugins.domainmapping.installed');
 		
 		// Only active listings: verified (& reviewed), not archived, not soft-deleted.
-		// Only the columns needed to build the URLs (the slug is made from the title).
+		// Only the columns needed to build the URLs (the slug is made from the title),
+		// and the description: a listing with too little text of its own, or too many links,
+		// has "noindex" on its page and is left out here (adniro: IndexingRules).
 		Post::query()
 			->verified()
 			->unarchived()
 			->whereNull('deleted_at')
 			->inCountry($country['code'])
 			->whereBetween('id', [$chunk * $size, (($chunk + 1) * $size) - 1])
-			->select(['id', 'country_code', 'title', 'created_at', 'updated_at'])
+			->select(['id', 'country_code', 'title', 'description', 'created_at', 'updated_at'])
 			->orderBy('id')
 			->chunk(2000, function ($posts) use ($isDomainMapped) {
 				foreach ($posts as $post) {
+					// The description as it was written: the model's own reading of it runs the
+					// display clean-up (HTML purifier), far too slow for thousands of listings
+					if (!IndexingRules::isIndexable($post->getRawOriginal('description'))) {
+						continue;
+					}
+
 					// Every listing here is already active, so skip urlGen()->post():
 					// its isVerifiedPost() re-check serializes the whole model per listing
 					$path = urlGen()->postPathBasic(hashId($post->id), $post->slug);
@@ -806,56 +818,82 @@ class SitemapsController extends FrontController
             return (empty($cat->parent_id) && $slug === $catSlug);
         });
     }
-    public function getSitemapCategoryLocationByCountry(string $countryCode = null)
-    {
-        if ($cachedSitemap = $this->cachedSitemap()) {
-        	return $cachedSitemap;
-        }
-        
-        if (empty($countryCode)) {
-            $countryCode = config('country.code');
-        }
-        $country = $this->getCountrySettings($countryCode);
-        if (empty($country)) {
-            return Sitemap::render();
-        }
-        $cacheId = 'categories.' .$country['icode'] . '.all';
-        $cats = cache()->remember($cacheId, $this->cacheExpiration, function () use ($country) {
-            return Category::query()->orderBy('lft')->get();
-        });
-        $basePath = $country['icode'] . '/';
-        if ($this->isDomainmappingAvailable) {
-            $basePath = '';
-        }
-        if ($cats->count() > 0) {
-            // Categories having at least one city with an active listing
-            $counts = $this->getListingCounts($country['code']);
-            $lastMods = $this->getListingLastMod($country['code']);
-            $catsWithIndexableCity = [];
-            foreach ($counts['catCity'] as $key => $total) {
-                if ($total >= $this->minListingsToIndex) {
-                    $catId = (int)strtok($key, '-');
-                    $catsWithIndexableCity[$catId] = true;
-                }
-            }
-
-            $catsById = $cats->keyBy('id');
-            foreach ($cats as $cat) {
-                // Skip category sitemaps that would contain no indexable page
-                if (empty($catsWithIndexableCity[$cat->id])) {
-                    continue;
-                }
-                $parent = !empty($cat->parent_id) ? $catsById->get($cat->parent_id) : null;
-                $url = '';
-                if (!empty($parent)) {
-                    $catUrl = trim(strtolower((string)$parent->slug)) . '/' . trim(strtolower((string)$cat->slug));
-                } else {
-                    $catUrl = trim(strtolower((string)$cat->slug));
-                }
-                $url = $basePath.'sitemaps/category/'.$catUrl.'.xml';
-                Sitemap::addSitemap(dmUrl(collect($country), $url), $this->lastMod($lastMods['cat'][$cat->id] ?? null));
-            }
-        }
-        return Sitemap::index();
-    }
+	/**
+	 * Sitemap index of the "category in a city" sitemaps of a country.
+	 * Kept for whoever still asks for this address: the country's sitemap index lists
+	 * the same sitemaps itself (an index must not point to another index).
+	 */
+	public function getSitemapCategoryLocationByCountry(string $countryCode = null)
+	{
+		if ($cachedSitemap = $this->cachedSitemap()) {
+			return $cachedSitemap;
+		}
+		
+		if (empty($countryCode)) {
+			$countryCode = config('country.code');
+		}
+		$country = $this->getCountrySettings($countryCode);
+		if (empty($country)) {
+			return Sitemap::render();
+		}
+		
+		foreach ($this->categoryLocationSitemaps($country) as $sitemap) {
+			Sitemap::addSitemap($sitemap['url'], $sitemap['lastmod']);
+		}
+		
+		return Sitemap::index();
+	}
+	
+	/**
+	 * The "category in a city" sitemaps of a country: one per category having at least
+	 * one city with enough live listings to be indexable.
+	 *
+	 * @param array $country
+	 * @return array<int, array{url: string, lastmod: \Illuminate\Support\Carbon|null}>
+	 */
+	protected function categoryLocationSitemaps(array $country): array
+	{
+		$cacheId = 'categories.' . $country['icode'] . '.all';
+		$cats = cache()->remember($cacheId, $this->cacheExpiration, function () {
+			return Category::query()->orderBy('lft')->get();
+		});
+		if ($cats->count() <= 0) {
+			return [];
+		}
+		
+		$basePath = $this->isDomainmappingAvailable ? '' : $country['icode'] . '/';
+		
+		// Categories having at least one city with enough active listings
+		$counts = $this->getListingCounts($country['code']);
+		$lastMods = $this->getListingLastMod($country['code']);
+		$catsWithIndexableCity = [];
+		foreach (($counts['catCity'] ?? []) as $key => $total) {
+			if ($total >= $this->minListingsToIndex) {
+				$catId = (int)strtok($key, '-');
+				$catsWithIndexableCity[$catId] = true;
+			}
+		}
+		
+		$sitemaps = [];
+		$catsById = $cats->keyBy('id');
+		foreach ($cats as $cat) {
+			// Skip category sitemaps that would contain no indexable page
+			if (empty($catsWithIndexableCity[$cat->id])) {
+				continue;
+			}
+			
+			$parent = !empty($cat->parent_id) ? $catsById->get($cat->parent_id) : null;
+			$catUrl = trim(strtolower((string)$cat->slug));
+			if (!empty($parent)) {
+				$catUrl = trim(strtolower((string)$parent->slug)) . '/' . $catUrl;
+			}
+			
+			$sitemaps[] = [
+				'url'     => dmUrl(collect($country), $basePath . 'sitemaps/category/' . $catUrl . '.xml'),
+				'lastmod' => $this->lastMod($lastMods['cat'][$cat->id] ?? null),
+			];
+		}
+		
+		return $sitemaps;
+	}
 }

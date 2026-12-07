@@ -29,7 +29,10 @@ class TipsMessages
 {
 	/** Session key: the login nudge was shown in this browser session (adniro). */
 	public const LOGIN_NUDGE_SHOWN = 'tips.login_nudge_shown';
-	
+
+	/** Mark of a message that waits for the visitor's first move on the page before showing (adniro). */
+	public const AFTER_INTERACTION_MARK = 'data-after-interaction="1"';
+
 	/**
 	 * Handle an incoming request.
 	 *
@@ -66,6 +69,11 @@ class TipsMessages
 				'login_url'    => urlGen()->signIn(),
 				'register_url' => urlGen()->signUp(),
 			]);
+
+			// adniro: shown at the visitor's first move on the page, not while the page loads (the flash
+			// presenter reads this mark). Guest pages are kept and served to everyone, crawlers included:
+			// in Google's rendering the nudge covered the top of every page.
+			$loginInfo = '<span ' . self::AFTER_INTERACTION_MARK . '>' . $loginInfo . '</span>';
 		}
 		
 		// SHOW MESSAGE... (About Location)

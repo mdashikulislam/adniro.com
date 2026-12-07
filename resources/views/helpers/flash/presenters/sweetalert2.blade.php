@@ -135,8 +135,26 @@
 				Swal.fire(options);
 			}
 			
+			/*
+			 * adniro: a message carrying the "after interaction" mark (the login nudge) waits for the
+			 * visitor's first move on the page. A page nobody touches (a crawler's rendering, a preview)
+			 * never shows it. Any other message shows at once, as before.
+			 */
+			const waitsForVisitor = (options) => (
+				typeof options.html === 'string' && options.html.indexOf(@json(\App\Http\Middleware\TipsMessages::AFTER_INTERACTION_MARK)) !== -1
+			);
+
 			if (messages.length > 0) {
-				showNextAlert();
+				if (messages.every(waitsForVisitor)) {
+					const firstMoves = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'];
+					const onFirstMove = () => {
+						firstMoves.forEach((name) => window.removeEventListener(name, onFirstMove));
+						showNextAlert();
+					};
+					firstMoves.forEach((name) => window.addEventListener(name, onFirstMove, {passive: true}));
+				} else {
+					showNextAlert();
+				}
 			}
 		});
 	</script>

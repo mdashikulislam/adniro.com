@@ -21,9 +21,11 @@ use App\Http\Controllers\Web\Front\Post\Show\Traits\CatBreadcrumb;
 use App\Http\Controllers\Web\Front\Post\Show\Traits\ReviewsPlugin;
 use App\Http\Controllers\Web\Front\Post\Show\Traits\SimilarPosts;
 use App\Models\Package;
+use App\Services\ListingIndexing\IndexingRules;
 use App\Services\PostService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Larapen\LaravelMetaTags\Facades\MetaTag;
 use Larapen\TextToImage\Facades\TextToImage;
 use Throwable;
@@ -189,10 +191,17 @@ class ShowController extends FrontController
 			view()->share('reviewsApiResult', $reviewsApiResult);
 		}
 		
+		// adniro: only a listing with enough text of its own, and few links, is offered to search engines.
+		// Read from the description as it was written (the one of $post went through the display
+		// clean-up), which is what the XML sitemaps read too: the page and the sitemaps always agree.
+		$writtenDescription = DB::table('posts')->where('id', data_get($post, 'id'))->value('description');
+		$noIndexThinListingPage = !IndexingRules::isIndexable($writtenDescription);
+
 		return view(
 			'front.post.show.index',
 			compact(
 				'post',
+				'noIndexThinListingPage',
 				'pictures',
 				'user',
 				'catBreadcrumb',

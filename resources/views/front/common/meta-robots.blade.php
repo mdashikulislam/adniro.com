@@ -23,6 +23,9 @@
 	// Thin Pages (Fewer live listings than the indexing threshold)
 	$noIndexLowContentPages ??= false;
 
+	// A listing with too little text of its own, or too many links (adniro: App\Services\ListingIndexing\IndexingRules)
+	$noIndexThinListingPage ??= false;
+
 	// Listings Report Pages
 	$noIndexListingsReportPages ??= false;
 
@@ -45,7 +48,7 @@
 	)
 	<meta name="robots" content="noindex,nofollow">
 	<meta name="googlebot" content="noindex">
-@elseif ($noIndexLowContentPages || $noIndexNoResultPages || $noIndexBlogSearchPages || $noIndexFiltersOnEntriesPages || \App\Helpers\Common\AdPlacement::noIndexThisPage())
+@elseif ($noIndexLowContentPages || $noIndexThinListingPage || $noIndexNoResultPages || $noIndexBlogSearchPages || $noIndexFiltersOnEntriesPages || \App\Helpers\Common\AdPlacement::noIndexThisPage())
 	{{-- Thin/empty/filtered results pages, forms and private pages: keep them crawlable (their links followed) but out of the index --}}
 	<meta name="robots" content="noindex,follow">
 	<meta name="googlebot" content="noindex">
