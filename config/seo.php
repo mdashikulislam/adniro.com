@@ -15,7 +15,7 @@ return [
 	 * A listing page is indexable, and listed in the XML sitemaps, when its description has at
 	 * least this many characters of text (web addresses not counted) and at most this many links.
 	 * The other listings stay on the site with "noindex,follow".
-	 * On 2026-12-08 these limits kept 1,491 of the 3,199 live listings.
+	 * On 2026-12-08 these limits kept 1,936 of the 3,969 live listings in the sitemaps.
 	 * Set the minimum to 0 to offer every listing again.
 	 */
 	'listing_min_text_chars' => (int)env('SEO_LISTING_MIN_TEXT_CHARS', 600),
